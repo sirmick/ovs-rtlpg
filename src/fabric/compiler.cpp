@@ -8,8 +8,11 @@
 enum : u16 {
 	REG_INGRESS = 0x4e10, VLAN_CTRL = 0x4e14, VLAN_IGR_FLTR = 0x4e18, PVID_BASE = 0x4e1c,
 	PORT_ISOLATION = 0x50c0, IGMP_PORT_CFG = 0x52a0, IPV4_PORT_MC_LM_ACT = 0x4f78,
-	MSTP_STATES = 0x5310, RLDP_RLPP_CTRL = 0x106c,
+	MSTP_STATES = 0x5310, RLDP_RLPP_CTRL = 0x106c, L2_CTRL = 0x5350,
 };
+// L2_CTRL bit 3, LUT_IPMC_HASH: how IPv4 multicast is looked up - set, by
+// IP in the L3MC entries; clear, by MAC in the L2MC entries
+enum : u32 { L2_CTRL_LUT_IPMC_HASH = 1u << 3 };
 enum : u32 { VLAN_VALID = 1u << 25, VLAN_CVLAN_FILTER = 0x4 };
 // RTL837X_IGMP_PORT_CFG: igmp on sets these trap bits per port (igmp off: flood 0x15).
 enum : u32 { IGMP_TRAP = 0x2a, ETH_P_IP = 0x0800, IPPROTO_IGMP = 2 };
@@ -249,8 +252,9 @@ std::vector<flow> compile_flows(const switch_core &core, const switch_tables &ta
 	// untagged as table 3 does, within the isolation mask; an empty set drops.
 	// Only 01:00:5e (IPv4 multicast): the static 01:80:c2 link-local entries
 	// RTLPlayground installs are not modelled yet.
+	bool const ip_lookup = core.reg(L2_CTRL) & L2_CTRL_LUT_IPMC_HASH;
 	for (auto &e : tables.l2()) {
-		if (!e.present || switch_tables::is_l3mc(e))
+		if (ip_lookup || !e.present || switch_tables::is_l3mc(e))
 			continue;
 		u8 mac[6];
 		u16 vid;
@@ -294,8 +298,13 @@ std::vector<flow> compile_flows(const switch_core &core, const switch_tables &ta
 	// measured on switch-bench: with both a (*,G) and an (S,G) entry for a
 	// group, a stream matching the (S,G) source still goes to the (*,G)
 	// members. The firmware only ever programs SIP=0, so this matches it.
+	// Only while LUT_IPMC_HASH is set (IP lookup): clear, an L3MC entry isn't
+	// looked at and the group goes as unknown multicast - measured on the 8x,
+	// 2026-12-02: #904's igmp_filter() clears the bit until a querier is seen,
+	// and a joined group then reaches every port; pre-#904 firmware set it at
+	// igmp on, and the group reached its member alone.
 	for (auto &e : tables.l2()) {
-		if (!e.present || !switch_tables::is_l3mc(e))
+		if (!ip_lookup || !e.present || !switch_tables::is_l3mc(e))
 			continue;
 		u8 dip[4], sip[4];
 		switch_tables::l3mc_dip(e, dip);

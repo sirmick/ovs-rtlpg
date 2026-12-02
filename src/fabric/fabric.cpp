@@ -6,14 +6,16 @@
 #include <cstdlib>
 
 // The registers compile_flows() reads: ingress frame types, VLAN control,
-// ingress filter, PVIDs (0x4e1c-0x4e2c), isolation (0x50c0-0x50e4), and the
-// per-port IGMP config (0x52a0-0x52c4, ports 0-9) that `igmp on/off` toggles.
+// ingress filter, PVIDs (0x4e1c-0x4e2c), isolation (0x50c0-0x50e4), the
+// per-port IGMP config (0x52a0-0x52c4, ports 0-9) that `igmp on/off` toggles,
+// and L2_CTRL (0x5350), whose LUT_IPMC_HASH bit turns the group entries on.
 static const u16 s_inputs[] = {
 	0x4e10, 0x4e14, 0x4e18, 0x4e1c, 0x4e20, 0x4e24, 0x4e28, 0x4e2c,
 	0x50c0, 0x50c4, 0x50c8, 0x50cc, 0x50d0, 0x50d4, 0x50d8, 0x50dc, 0x50e0, 0x50e4,
 	0x52a0, 0x52a4, 0x52a8, 0x52ac, 0x52b0, 0x52b4, 0x52b8, 0x52bc, 0x52c0, 0x52c4,
 	0x4f78,
 	0x5310, 0x106c,		// MSTP_STATES, RLDP on/off
+	0x5350,			// L2_CTRL
 };
 
 fabric::fabric(rtl837x_system &sys, of_controller &of, const fabric_config &cfg)
