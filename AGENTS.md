@@ -6,6 +6,22 @@ control-mode test. Check [the architecture](DESIGN.md) against current
 `src/` and [supported options](README.md#options). Keep CPU integration
 in `src/shim/` and `src/cpu/`. Leave `third_party/` and generated files alone.
 
+## Part of the shared development system
+
+This repository, `RTLPlayground` and `rtlpg-tests` form one project. Use the
+firmware repository's `AGENTS.md` for the shared simulator-driven workflow and
+read the tests repository's guide when behaviour crosses that boundary.
+Keep their Git histories separate, but record the three revisions, local diffs,
+toolchain, board and exact firmware/map pair for a result.
+
+Establish model behaviour from a documented chip contract, an independent
+small-program result or a recorded hardware observation. Label approximations
+and unmodelled behaviour. Do not teach the model to agree with a firmware bug
+or weaken a check to accommodate it. A model correction needs a model regression
+here and the affected firmware regression in `rtlpg-tests`. If firmware changes
+too, keep the baseline and candidate combinations explicit and check supported
+older images. Model-test success alone does not establish firmware compatibility.
+
 ## Local checks
 
 From this root with a sibling RTLPlayground checkout, C++20, C11 and Python 3:
