@@ -62,6 +62,12 @@ SWTG024AS) straight to the CPU, over a UNIX stream socket framed as QEMU's
 While a peer is connected the firmware's clock is held to the wall clock, so
 protocol timers agree with the peer (`--no-realtime` turns that off).
 
+Both this socket and control mode's `nic inject` bypass the OVS flow
+tables. Injection checks link state and models some traps and learning,
+so a successful receive can exercise firmware even when a VLAN rule would
+block the frame. To test isolation, send traffic between front ports over
+OVS and check delivery on both allowed and blocked paths.
+
 For the full switch, rtlsim is the OpenFlow controller of an OVS bridge:
 
     tools/rtlswitch.py fw.bin --host 1=192.168.2.1/24 --host 2=192.168.2.3/24
