@@ -110,7 +110,8 @@ is the self-contained artifact: no host OVS, namespaces or privileges.
 The firmware carries its own port map and pin assignments; the board file
 describes what is actually on the board, so a wrong one misbehaves as it would
 on silicon. `--board FILE` (`src/sys/board.h`) gives the chip type, revision,
-UUID and lot number (which set the default MAC), the flash chip, the front
+UUID and lot number (which set the default MAC and the loop-detection ID: a
+UUID of its own for each switch on one network), the flash chip, the front
 ports, and the SFP cages (slot, detect/LOS pins, I2C pins) and their modules.
 `tools/mkboard.py` drafts a file from RTLPlayground's machine sources;
 `boards/` has a draft for each of its machines, with the flash size filled in
@@ -204,7 +205,7 @@ transcripts.
 
 | Target | Covers | Needs |
 |---|---|---|
-| `make test` | ISA vs host, bank mapping, flash busy, coverage, the flash model, control mode and the early-reset model on a firmware image | SDCC |
+| `make test` | ISA vs host, bank mapping, flash busy, coverage, the flash model, loop detection, control mode and the early-reset model on a firmware image | SDCC |
 | `make check-banks` | boot `FW_IMAGE` with the bank check; fails on any finding | a firmware image and its map |
 
 The tests of the firmware itself (its boot against silicon, the network,
@@ -221,6 +222,8 @@ beside this checkout. They use this repository's simulator and libraries
 - **`tests/fw`** drives a firmware image through control mode
   (`test_control.py`) and the early-reset hang model (`test_early_reset.py`).
 - **`tests/flash`** is the flash model's own test, on the host.
+- **`tests/rldp`** checks the chip's loop detection without a firmware: what
+  is a switch's own probe, and what a neighbour's.
 - **`tests/sdcc-bugs`** holds two SDCC 4.6.0 miscompilations the ISA tests
   surfaced.
 

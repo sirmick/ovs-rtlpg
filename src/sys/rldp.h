@@ -10,6 +10,8 @@
 // Another chip's probe is forwarded like a broadcast. Silicon's probe has
 // no port in it (measured on the 8x); the model puts the sending port in a
 // pad byte, so it knows the pair without the chip's timing.
+// The ID is made from the chip's UUID and lot number, as its MAC is, so each
+// switch has one of its own.
 //
 // rx() takes a probe that came in on a port (the caller tells them from
 // other frames: ethertype 0x8899, protocol byte 0x23); it is the engine's,

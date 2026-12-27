@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <cstdlib>
 
 enum : u16 { RLDP_CTRL = 0x106c, RLDP_RETRY = 0x1070, RLDP_PERIOD = 0x1074, RLDP_TX_PMSK = 0x1078,
 	     RLDP_LOOP = 0x108c, RLDP_LOOPED = 0x1090, RLDP_LEAVE = 0x1094, RLDP_PAIR = 0x1098 };
@@ -32,8 +31,11 @@ void rldp_engine::tick()
 	if (on != m_on) {
 		m_on = on;
 		if (on) {
-			for (u8 &b : m_id)
-				b = u8(rand());
+			// the chip's own: 48 bits of its UUID and lot number, which its MAC is made from too
+			chip_identity const &id = m_sys.board_info().id;
+			u64 const v = u64(id.uuid) << 16 | id.lot_no >> 16;
+			for (unsigned i = 0; i < 6; i++)
+				m_id[i] = u8(v >> (40 - 8 * i));
 			m_next = now;
 		} else {
 			m_looped = 0;
