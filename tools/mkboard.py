@@ -4,15 +4,20 @@
     tools/mkboard.py RTLPG MACHINE [-o boards/NAME.json] [--flash 512K|2M]
     tools/mkboard.py RTLPG --all [-d boards/generated]
 
-Reads machine/MACHINE.h (MACHINE_MODEL, MACHINE_CHIPSET), machine/MACHINE.c
-(often a symlink into machine/pcb/: the struct machine initialiser) and
-machine/MACHINE_init.c, and writes what rtlsim needs to know about the
+Reads the machine's entry in machine/machines.json (its model and its PCB),
+machine/pcb/PCB.c (MACHINE_CHIPSET and the struct machine initialiser) and
+machine/pcb/PCB_init.c, and writes what rtlsim needs to know about the
 hardware (sys/board.h): the chip, the flash, the front ports and the SFP
-cages' wiring, and the chips beside the switch chip.
+cages' wiring, and the chips beside the switch chip. A tree from before
+machines.json (2026-11-23) has machine/MACHINE.h (MACHINE_MODEL,
+MACHINE_CHIPSET), MACHINE.c (often a symlink into machine/pcb/) and
+MACHINE_init.c instead.
 - Ports: log_to_phys_port maps a hardware port (the index) to its front
-  panel number (the value, as the CLI and web UI print it; 0: none).
-  is_sfp gives a port's cage, 1-based, and sfp_port[cage - 1] its detect and
-  LOS pins and its I2C bus (I2CBUS(SDA, SCL)).
+  panel number (the value, as the CLI and web UI print it; NOP or 0: none).
+- SFP cages: sds_settings[0] is hardware port 3's and [1] port 8's, with a
+  cage's detect and LOS pins and its I2C bus (I2CBUS(SDA, SCL)). Cages count
+  from 1 in front panel order. Until 2026-12-01 is_sfp gave a port's cage, and
+  sfp_port[cage - 1] its pins.
 - Chips: an RTL8373 board gets the RTL8224 PHYs the firmware's RTL8373 path
   drives; a board whose init code loads an RTL8238B gets it, at PSE_ADDR on
   the GPIO pins the code bit-bangs.
@@ -49,14 +54,29 @@ def field(src, name):
 
 def array(src, name):
     m = re.search(r"\." + re.escape(name) + r"\s*=\s*\{([^}]*)\}", src)
-    return [int(x, 0) for x in m.group(1).split(",") if x.strip()] if m else []
+    return [0 if x.strip() == "NOP" else int(x, 0) for x in m.group(1).split(",") if x.strip()] if m else []
+
+
+def members(src, name):
+    """What the initialiser sets in .NAME, one ".NAME.member = value," each."""
+    return dict(re.findall(re.escape("." + name) + r"\.(\w+)\s*=\s*([^,\n(]+(?:\([^)]*\))?)\s*,", src))
+
+
+def registry(rtlpg):
+    """machine/machines.json as {machine: entry}; {} in a tree from before it."""
+    path = os.path.join(rtlpg, "machine", "machines.json")
+    return {m["machine"]: m for m in json.load(open(path))} if os.path.exists(path) else {}
 
 
 def board(rtlpg, machine, flash=None):
     mdir = os.path.join(rtlpg, "machine")
-    h = open(os.path.join(mdir, machine + ".h")).read()
-    c = strip_comments(open(os.path.join(mdir, machine + ".c")).read())
-    init_path = os.path.join(mdir, machine + "_init.c")
+    reg = registry(rtlpg)
+    if reg and machine not in reg:
+        raise SystemExit(f"mkboard: machine/machines.json has no {machine}")
+    src = "pcb/" + reg[machine]["pcb"] if reg else machine
+    h = open(os.path.join(mdir, src + (".c" if reg else ".h"))).read()
+    c = strip_comments(open(os.path.join(mdir, src + ".c")).read())
+    init_path = os.path.join(mdir, src + "_init.c")
     init = open(init_path).read() if os.path.exists(init_path) else ""
     pins = gpio_numbers(rtlpg)
 
@@ -70,9 +90,12 @@ def board(rtlpg, machine, flash=None):
     model = re.search(r'#define\s+MACHINE_MODEL\s+"([^"]*)"', h)
     chip = re.search(r"#define\s+MACHINE_CHIPSET\s+(\w+)", h)
     front, is_sfp = array(c, "log_to_phys_port"), array(c, "is_sfp")
-    sfp = {}
-    for m in re.finditer(r"\.sfp_port\[(\d)\]\.(\w+)\s*=\s*([^,\n(]+(?:\([^)]*\))?)\s*,", c):
-        sfp.setdefault(int(m.group(1)), {})[m.group(2)] = m.group(3)
+    sfp = [members(c, f"sfp_port[{n}]") for n in (0, 1)]
+    if ".sds_settings" in c:		# it doesn't number the cages
+        cages = [(front[hw], hw, n) for n, hw in ((0, 3), (1, 8)) if members(c, f"sds_settings[{n}]").get("usage") == "SDS_SFP"]
+        is_sfp = [0] * len(front)
+        for slot, (_, hw, n) in enumerate(sorted(cages)):
+            is_sfp[hw], sfp[slot] = slot + 1, members(c, f"sds_settings[{n}].sds_settings_t.sfp")
     ports = []
     for hw, f in enumerate(front):
         if not f:
@@ -80,7 +103,7 @@ def board(rtlpg, machine, flash=None):
         p = {"phys": hw, "front": str(f)}
         slot = is_sfp[hw] if hw < len(is_sfp) else 0
         if slot:
-            s = sfp.get(slot - 1, {})
+            s = sfp[slot - 1]
             i2c = re.match(r"I2CBUS\(\s*(\w+)\s*,\s*(\w+)\s*\)", s.get("i2c", ""))
             p["sfp"] = {"slot": slot, "detect_gpio": pin(s.get("pin_detect", "GPIO_NA")),
                         "los_gpio": pin(s.get("pin_los", "GPIO_NA")),
@@ -103,10 +126,10 @@ def board(rtlpg, machine, flash=None):
     ident = KNOWN_ID.get(machine, {"uuid": "0x%02x%02x%02x00" % (digest[0], digest[1], digest[2]),
                                    "lot": "0x%02x000000" % (digest[3] | 1)})
     b = {"name": machine.lower(),
-         "comment": f"Drafted by tools/mkboard.py from RTLPlayground machine/{machine}.{{h,c}}"
-                    + (f" ({os.path.basename(os.path.realpath(os.path.join(mdir, machine + '.c')))})"
-                       if os.path.islink(os.path.join(mdir, machine + ".c")) else "") + ".",
-         "model": model.group(1) if model else machine,
+         "comment": f"Drafted by tools/mkboard.py from RTLPlayground machine/{src}." + ("c" if reg else "{h,c}")
+                    + (f" ({os.path.basename(os.path.realpath(os.path.join(mdir, src + '.c')))})"
+                       if os.path.islink(os.path.join(mdir, src + ".c")) else "") + ".",
+         "model": reg[machine]["friendly_name"] if reg else model.group(1) if model else machine,
          "chip": chip.group(1) if chip else "RTL8372",
          **ident,
          "flash": {"size": size or "2M", "jedec": "ef40"}}
@@ -145,8 +168,11 @@ def main():
     a = ap.parse_args()
     if a.all:
         os.makedirs(a.dir, exist_ok=True)
-        names = sorted(f[:-2] for f in os.listdir(os.path.join(a.rtlpg, "machine"))
+        names = sorted(registry(a.rtlpg)) or \
+                sorted(f[:-2] for f in os.listdir(os.path.join(a.rtlpg, "machine"))
                        if f.endswith(".c") and not f.endswith("_init.c") and os.path.exists(os.path.join(a.rtlpg, "machine", f[:-2] + ".h")))
+        if not names:
+            raise SystemExit(f"mkboard: no machines in {a.rtlpg}/machine")
         for n in names:
             open(os.path.join(a.dir, n.lower() + ".json"), "w").write(dump(board(a.rtlpg, n)))
         print(f"mkboard: {len(names)} boards in {a.dir}")

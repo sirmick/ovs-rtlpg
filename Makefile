@@ -57,6 +57,7 @@ $(BUILD)/test_flash_dev: tests/flash/test_flash_dev.c src/sys/flash_dev.c src/sy
 	$(CC) $(CFLAGS) -fsanitize=address,undefined -Isrc -o $@ tests/flash/test_flash_dev.c src/sys/flash_dev.c
 
 test: $(BUILD)/rtlsim $(BUILD)/test_flash_dev
+	python3 tests/boards/test_mkboard.py --rtlsim $(BUILD)/rtlsim $(if $(wildcard $(RTLPG)/machine),--rtlpg $(RTLPG))
 	$(BUILD)/test_flash_dev
 	$(MAKE) -C tests/isa RTLSIM=$(abspath $(BUILD)/rtlsim) SDCC_DIR=$(SDCC_DIR)
 	$(MAKE) -C tests/bank RTLSIM=$(abspath $(BUILD)/rtlsim) SDCC_DIR=$(SDCC_DIR)

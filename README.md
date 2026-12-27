@@ -223,6 +223,8 @@ beside this checkout. They use this repository's simulator and libraries
 - **`tests/flash`** is the flash model's own test, on the host.
 - **`tests/sdcc-bugs`** holds two SDCC 4.6.0 miscompilations the ISA tests
   surfaced.
+- **`tests/boards`** has `tools/mkboard.py` draft one board from each form
+  RTLPlayground's machine sources have had, and every machine of the checkout.
 
 ## Licence
 
