@@ -211,8 +211,8 @@ void of_controller::start()
 void of_controller::flow_mod(u8 command, const flow &f)
 {
 	std::vector<u8> m;
-	put64(m, 0);			// cookie
-	put64(m, 0);			// cookie mask
+	put64(m, f.cookie);
+	put64(m, 0);			// cookie mask: a delete takes the flow whatever its cookie
 	put8(m, f.table);
 	put8(m, command);
 	put16(m, f.idle_timeout);
@@ -282,8 +282,9 @@ void of_controller::sync()
 		auto it = m_installed.find(k);
 		if (it != m_installed.end() && it->second.text() == f->text())
 			continue;
-		flow_mod(OFPFC_ADD, *f);
-		m_installed[k] = *f;
+		flow &g = m_installed[k] = *f;
+		g.cookie = ++m_cookie;
+		flow_mod(OFPFC_ADD, g);
 	}
 	send(OFPT_BARRIER_REQUEST, {});
 }
@@ -410,7 +411,12 @@ void of_controller::handle(u8 type, u32 xid, const u8 *b, size_t len)
 				f.meta_mask = (u64(get32(v + 8)) << 32) | get32(v + 12);
 			}
 		}
-		m_installed.erase(f.match_text());
+		// OVS sends this late, and also for this controller's own deletes: the same flow can be
+		// installed again by then, as start() does with all of them. The cookie tells which one went.
+		auto it = m_installed.find(f.match_text());
+		if (it == m_installed.end() || it->second.cookie != (u64(get32(b)) << 32 | get32(b + 4)))
+			break;
+		m_installed.erase(it);
 		if (trace)
 			fprintf(stderr, "OF: flow removed: %s\n", f.match_text().c_str());
 		if (flow_removed)

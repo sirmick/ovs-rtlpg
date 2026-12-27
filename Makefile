@@ -58,6 +58,7 @@ $(BUILD)/test_flash_dev: tests/flash/test_flash_dev.c src/sys/flash_dev.c src/sy
 
 test: $(BUILD)/rtlsim $(BUILD)/test_flash_dev
 	$(BUILD)/test_flash_dev
+	python3 tests/ofp/test_ofp.py --rtlsim $(BUILD)/rtlsim
 	$(MAKE) -C tests/isa RTLSIM=$(abspath $(BUILD)/rtlsim) SDCC_DIR=$(SDCC_DIR)
 	$(MAKE) -C tests/bank RTLSIM=$(abspath $(BUILD)/rtlsim) SDCC_DIR=$(SDCC_DIR)
 	$(MAKE) -C tests/flashbusy RTLSIM=$(abspath $(BUILD)/rtlsim) SDCC_DIR=$(SDCC_DIR)

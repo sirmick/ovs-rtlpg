@@ -39,6 +39,7 @@ struct flow {
 	int goto_table = -1;
 	u16 idle_timeout = 0;
 	bool send_removed = false;
+	u64 cookie = 0;				// of_controller's: one for each time it is installed
 
 	// the table, priority and match: what tells two flows apart
 	std::string match_text() const;

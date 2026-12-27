@@ -20,6 +20,7 @@
 #include "emu.h"
 #include "fabric/flow.h"
 
+#include <ctime>
 #include <functional>
 #include <map>
 #include <string>
@@ -61,6 +62,7 @@ private:
 	u32 m_xid = 1;
 	std::vector<flow> m_flows;				// what should be installed
 	std::map<std::string, flow> m_installed;		// by match text
+	u64 m_cookie = u64(time(nullptr)) << 32;		// the last flow's; another run has others
 };
 
 #endif
